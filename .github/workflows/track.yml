@@ -1,0 +1,32 @@
+name: Vigilar fondo
+
+on:
+  schedule:
+    - cron: "15 6,9,13,17,20 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Consultar precio y avisar
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          INVERTIDO: ${{ secrets.INVERTIDO }}
+          PARTICIPACIONES: ${{ secrets.PARTICIPACIONES }}
+          NAV_COMPRA: ${{ secrets.NAV_COMPRA }}
+        run: python track.py
+      - name: Guardar historial
+        run: |
+          git config user.name "fondo-bot"
+          git config user.email "fondo-bot@users.noreply.github.com"
+          git add state.json history.csv || true
+          git diff --cached --quiet || (git commit -m "Nuevo precio" && git push)
