@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mi fondo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi fondo">
+<meta name="theme-color" content="#0b1220">
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--text:#0f172a;--muted:#64748b;--line:#e2e8f0;--acc:#3b82f6;--pos:#16a34a;--neg:#dc2626;--hero1:#1e3a8a;--hero2:#3b82f6}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#131c2e;--text:#f1f5f9;--muted:#94a3b8;--line:#22304a;--acc:#60a5fa;--pos:#4ade80;--neg:#f87171;--hero1:#172554;--hero2:#1d4ed8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin:6px 2px 12px}
+.top h1{font-size:15px;margin:0;font-weight:650}.top small{color:var(--muted);font-size:11px;display:block}
+.gear{background:none;border:0;color:var(--muted);font-size:20px;padding:6px}
+.hero{background:linear-gradient(145deg,var(--hero1),var(--hero2));color:#fff;border-radius:22px;padding:22px 20px;box-shadow:0 10px 30px -12px rgba(37,99,235,.6)}
+.hero .l{font-size:12px;opacity:.75;text-transform:uppercase;letter-spacing:.8px}
+.hero .t{font-size:40px;font-weight:750;letter-spacing:-1px;margin:4px 0}
+.pill{display:inline-block;background:rgba(255,255,255,.16);border-radius:99px;padding:5px 11px;font-size:13px;font-weight:600;margin:2px 6px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:12px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.ranges{display:flex;gap:4px}.ranges button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:600;padding:5px 9px;border-radius:99px}
+.ranges button.on{background:var(--acc);color:#fff}
+svg{width:100%;height:190px;display:block;touch-action:none}
+#tip{font-size:12px;color:var(--muted);min-height:16px;margin-top:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.grid .card{margin:0;padding:14px}.v{font-size:18px;font-weight:700;margin-top:3px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.hero .pos,.hero .neg{color:#fff}
+.hist div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hist div:last-child{border:0}
+input{width:100%;font-size:16px;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);margin:4px 0 10px}
+.btn{width:100%;border:0;border-radius:12px;padding:13px;font-size:15px;font-weight:650;background:var(--acc);color:#fff}
+.msg{color:var(--muted);font-size:13px;line-height:1.5}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="top"><div><h1>Mediolanum Activo FI</h1><small>ES0165127038</small></div><button class="gear" id="gear" aria-label="Ajustes">⚙️</button></div>
+
+<div id="setup" class="card hide">
+  <div class="lbl">Tus datos (se guardan solo en este móvil)</div>
+  <label class="msg">Dinero invertido (€)</label><input id="inv" type="number" step="0.01" inputmode="decimal">
+  <label class="msg">Participaciones</label><input id="uni" type="number" step="0.0001" inputmode="decimal">
+  <button class="btn" id="save">Guardar</button>
+</div>
+
+<div id="hero" class="hero"><div class="l">Cargando…</div></div>
+<div class="card"><div class="row"><span class="lbl">Evolución del precio</span>
+<div class="ranges" id="ranges"><button data-d="7">7D</button><button data-d="30">1M</button><button data-d="90">3M</button><button data-d="0" class="on">Todo</button></div></div>
+<div id="chart"></div><div id="tip"></div></div>
+<div class="grid" id="grid"></div>
+<div class="card"><div class="lbl" style="margin-bottom:6px">Historial</div><div class="hist" id="hist"></div></div>
+<p class="msg" style="text-align:center;margin-top:14px" id="foot"></p>
+
+<script>
+const $=id=>document.getElementById(id), K='fondo-web-v1';
+let cfg={},data=[],range=0;
+try{cfg=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
+const n=(x,d=2)=>x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const eur=x=>n(x)+' €', sg=(x,s='')=>(x>=0?'+':'−')+n(Math.abs(x))+s, cl=x=>x>=0?'pos':'neg';
+const fd=s=>s.split('-').reverse().join('/');
+
+function parse(t){const m=new Map();
+  t.trim().split(/\r?\n/).slice(1).forEach(l=>{const[a,b]=l.split(',');const p=parseFloat(b);if(a&&p>0)m.set(a,p)});
+  return [...m].sort((a,b)=>a[0]<b[0]?-1:1).map(([d,p])=>({d,p}))}
+
+async function load(){
+  const host=location.hostname,repo=location.pathname.split('/')[1];
+  const urls=[];
+  if(host.endsWith('.github.io')&&repo)urls.push(`https://raw.githubusercontent.com/${host.split('.')[0]}/${repo}/main/history.csv`);
+  urls.push('history.csv');
+  for(const u of urls){try{const r=await fetch(u+'?t='+Date.now(),{cache:'no-store'});if(r.ok){data=parse(await r.text());return}}catch(e){}}
+}
+
+function render(){
+  const has=cfg.inv>0&&cfg.uni>0;
+  $('setup').classList.toggle('hide',has&&!$('setup').dataset.open);
+  const last=data[data.length-1],prev=data[data.length-2];
+  if(!last){$('hero').innerHTML='<div class="l">Sin datos todavía</div><div style="margin-top:8px;font-size:14px;opacity:.85">Cuando el script guarde el primer precio aparecerá aquí.</div>';$('grid').innerHTML='';$('hist').innerHTML='';$('chart').innerHTML='';return}
+  const dp=prev?last.p-prev.p:0,dpp=prev?dp/prev.p*100:0;
+  if(has){
+    const tot=cfg.uni*last.p,g=tot-cfg.inv,gp=g/cfg.inv*100,dv=dp*cfg.uni;
+    $('hero').innerHTML=`<div class="l">Valor total</div><div class="t">${eur(tot)}</div>
+    <span class="pill">${sg(g,' €')} · ${sg(gp,' %')}</span>${prev?`<span class="pill">Hoy ${sg(dv,' €')}</span>`:''}`;
+  }else{
+    $('hero').innerHTML=`<div class="l">Precio actual</div><div class="t">${n(last.p,4)} €</div><span class="pill">Pulsa ⚙️ para ver tu dinero</span>`;
+  }
+  const rows=[['Precio',n(last.p,4)+' €',''],['Fecha del dato',fd(last.d),''],
+    ['Variación',prev?sg(dpp,' %'):'–',prev?cl(dp):'']];
+  if(has)rows.push(['Invertido',eur(cfg.inv),''],['Participaciones',n(cfg.uni,4),''],['Beneficio',sg(cfg.uni*last.p-cfg.inv,' €'),cl(cfg.uni*last.p-cfg.inv)]);
+  $('grid').innerHTML=rows.map(r=>`<div class="card"><div class="lbl">${r[0]}</div><div class="v ${r[2]}">${r[1]}</div></div>`).join('');
+  $('hist').innerHTML=[...data].reverse().slice(0,30).map((x,i,a)=>{const pv=a[i+1];const d=pv?x.p-pv.p:null;
+    return `<div><span>${fd(x.d)}</span><span>${n(x.p,4)} €${d!=null?` <span class="${cl(d)}" style="font-size:12px">${sg(d/pv.p*100,' %')}</span>`:''}</span></div>`}).join('');
+  chart();
+  $('foot').textContent='Datos de fuentes públicas; pueden ir unos días por detrás de tu app del banco.';
+}
+
+function chart(){
+  let pts=data;
+  if(range){const lim=new Date(Date.now()-range*864e5).toISOString().slice(0,10);pts=data.filter(x=>x.d>=lim);if(pts.length<2)pts=data.slice(-2)}
+  if(pts.length<2){$('chart').innerHTML='<p class="msg">Hacen falta al menos 2 precios para dibujar la gráfica. Irá creciendo cada día.</p>';return}
+  const W=360,H=190,P=10,v=pts.map(x=>x.p),mn=Math.min(...v),mx=Math.max(...v),r=(mx-mn)||mx*.001,lo=mn-r*.15,hi=mx+r*.15;
+  const X=i=>P+i*(W-2*P)/(pts.length-1),Y=p=>H-P-(p-lo)/(hi-lo)*(H-2*P);
+  const line=pts.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(x.p).toFixed(1)).join(' ');
+  const up=v[v.length-1]>=v[0],c=up?'var(--pos)':'var(--neg)';
+  $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" id="svg"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+  <path d="${line} L${X(pts.length-1)} ${H} L${X(0)} ${H}Z" fill="url(#g)"/><path d="${line}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle id="dot" r="5" fill="${c}" cx="${X(pts.length-1)}" cy="${Y(v[v.length-1])}"/></svg>`;
+  const show=i=>{const x=pts[i];$('dot').setAttribute('cx',X(i));$('dot').setAttribute('cy',Y(x.p));
+    $('tip').textContent=`${fd(x.d)} · ${n(x.p,4)} €`+(cfg.uni?` · ${eur(x.p*cfg.uni)}`:'')};
+  show(pts.length-1);
+  const s=$('svg'),mv=e=>{const b=s.getBoundingClientRect(),t=((e.touches?e.touches[0].clientX:e.clientX)-b.left)/b.width*W;
+    show(Math.max(0,Math.min(pts.length-1,Math.round((t-P)/(W-2*P)*(pts.length-1)))))};
+  s.addEventListener('pointermove',mv);s.addEventListener('pointerdown',mv);
+}
+
+$('ranges').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=+b.dataset.d;[...$('ranges').children].forEach(x=>x.classList.toggle('on',x===b));chart()};
+$('gear').onclick=()=>{const s=$('setup');s.dataset.open=s.dataset.open?'':'1';$('inv').value=cfg.inv||'';$('uni').value=cfg.uni||'';s.classList.toggle('hide',!s.dataset.open)};
+$('save').onclick=()=>{const i=parseFloat($('inv').value),u=parseFloat($('uni').value);if(i>0&&u>0){cfg={inv:i,uni:u};try{localStorage.setItem(K,JSON.stringify(cfg))}catch(e){}$('setup').dataset.open='';render()}};
+if(!(cfg.inv>0&&cfg.uni>0)){$('setup').dataset.open='1'}
+load().then(render);
+</script>
+</body>
+</html>
