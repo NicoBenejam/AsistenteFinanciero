@@ -2,7 +2,7 @@ name: Vigilar fondo
 
 on:
   schedule:
-    - cron: "15 6,9,13,17,20 * * 1-5"
+        - cron: "15 6-21 * * *"
   workflow_dispatch:
 
 permissions:
